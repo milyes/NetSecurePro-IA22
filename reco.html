@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IA22 Logic Core</title>
+    <style>
+        :root { --main-color: #00d2ff; --bg-color: #0a0a0a; --danger: #ff0033; }
+        body { background: var(--bg-color); color: var(--main-color); font-family: 'Courier New', monospace; margin: 0; overflow: hidden; }
+        
+        #header { border-bottom: 1px solid #222; padding: 10px; font-size: 0.8rem; display: flex; justify-content: space-between; }
+        #console-output { height: 60vh; overflow-y: auto; padding: 15px; font-size: 0.9rem; background: rgba(0,0,0,0.5); border-bottom: 1px solid #222; }
+        
+        .status-ok { color: #0f0; }
+        .blink { animation: blinker 1.5s linear infinite; }
+        @keyframes blinker { 50% { opacity: 0; } }
+
+        #controls { height: 30vh; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 15px; }
+        button { background: #111; border: 1px solid var(--main-color); color: var(--main-color); cursor: pointer; font-family: 'Courier New'; font-weight: bold; transition: 0.3s; }
+        button:hover { background: var(--main-color); color: #000; }
+        button:active { transform: scale(0.95); }
+        button.recording { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 10px var(--danger); }
+
+        #visualizer { width: 100%; height: 50px; background: #000; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <div>[ID: MIZ-0009-0007-7571-3178]</div>
+    <div>[NODE: SM-S921W]</div>
+    <div id="location" class="status-ok">MONTREAL-ST-LEONARD</div>
+</div>
+
+<div id="console-output">
+    <div>> Initialisation du .IA22_TUNNEL...</div>
+    <div>> Master Hash validé.</div>
+    <div>> En attente d'entrée audio...</div>
+</div>
+
+<canvas id="visualizer"></canvas>
+
+<div id="controls">
+    <button id="initBtn">INITIALISER SYSTÈME</button>
+    <button id="recBtn" disabled>ENREGISTREMENT (REC)</button>
+</div>
+
+<script>
+    let mediaRecorder;
+    let audioChunks = [];
+    let audioCtx;
+    let analyser;
+    let canvas = document.getElementById('visualizer');
+    let canvasCtx = canvas.getContext('2d');
+    const log = document.getElementById('console-output');
+
+    function writeLog(msg, color = "#00d2ff") {
+        const line = document.createElement('div');
+        line.style.color = color;
+        line.innerHTML = `> ${msg}`;
+        log.appendChild(line);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    // Initialisation Audio et Visuelle
+    document.getElementById('initBtn').addEventListener('click', async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioCtx.createMediaStreamSource(stream);
+            analyser = audioCtx.createAnalyser();
+            source.connect(analyser);
+            
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = saveAudio;
+
+            writeLog("CAPTEURS ACTIFS - ÉCOUTE PASSIVE...", "#0f0");
+            document.getElementById('recBtn').disabled = false;
+            document.getElementById('initBtn').innerHTML = "SYSTÈME PRÊT";
+            drawVisualizer();
+        } catch (err) {
+            writeLog("ERREUR : Accès matériel refusé.", "#ff0033");
+        }
+    });
+
+    // Contrôle Manuel REC
+    const recBtn = document.getElementById('recBtn');
+    recBtn.addEventListener('click', () => {
+        if (mediaRecorder.state === "inactive") {
+            audioChunks = [];
+            mediaRecorder.start();
+            recBtn.innerHTML = "STOP ET SAUVEGARDE";
+            recBtn.classList.add('recording');
+            writeLog("ENREGISTREMENT MANUEL EN COURS...", "#ff0033");
+        } else {
+            mediaRecorder.stop();
+            recBtn.innerHTML = "ENREGISTREMENT (REC)";
+            recBtn.classList.remove('recording');
+        }
+    });
+
+    function saveAudio() {
+        const blob = new Blob(audioChunks, { type: 'audio/wav' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `IA22_REC_${new Date().getTime()}.wav`;
+        a.click();
+        writeLog("FICHIER SÉCURISÉ ET TÉLÉCHARGÉ.");
+    }
+
+    function drawVisualizer() {
+        requestAnimationFrame(drawVisualizer);
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        analyser.getByteTimeDomainData(dataArray);
+
+        canvasCtx.fillStyle = '#0a0a0a';
+        canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = '#00d2ff';
+        canvasCtx.beginPath();
+
+        let sliceWidth = canvas.width * 1.0 / bufferLength;
+        let x = 0;
+
+        for(let i = 0; i < bufferLength; i++) {
+            let v = dataArray[i] / 128.0;
+            let y = v * canvas.height / 2;
+            if(i === 0) canvasCtx.moveTo(x, y);
+            else canvasCtx.lineTo(x, y);
+            x += sliceWidth;
+        }
+        canvasCtx.lineTo(canvas.width, canvas.height / 2);
+        canvasCtx.stroke();
+    }
+</script>
+
+</body>
+</html>
+

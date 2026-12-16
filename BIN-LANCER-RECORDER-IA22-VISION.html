@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RECORDER IA22 VISION — BIN LANCER</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#05070a;color:#e8f0ff;font-family:system-ui,sans-serif}header{padding:14px 16px;border-bottom:1px solid #1e2a3a}h1{margin:0;font-size:20px}small{color:#8ea3bd}.wrap{padding:14px;display:grid;gap:12px;max-width:900px;margin:auto}video,canvas{width:100%;background:#000;border:1px solid #1e2a3a;border-radius:10px}video{aspect-ratio:16/9}.row{display:flex;gap:8px;flex-wrap:wrap}button{flex:1;min-width:120px;padding:12px;border:0;border-radius:10px;font-weight:800;cursor:pointer} .go{background:#00e676}.stop{background:#ff1744;color:#fff}.snap{background:#2979ff;color:#fff}.dl{background:#ffab00}select,input{padding:10px;border-radius:8px;background:#0b1220;color:#fff;border:1px solid #1e2a3a;width:100%}pre{background:#0b1220;border:1px solid #1e2a3a;padding:12px;border-radius:10px;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto}.badge{display:inline-block;padding:4px 8px;border-radius:99px;background:#122a1a;color:#00e676;font-size:12px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:600px){.grid2{grid-template-columns:1fr}}</style></head>
+<body><header><h1>🎥 RECORDER IA22 VISION</h1><small>BIN LANCER • 100% LOCAL • 0 CLOUD • 0 AUTO • MANUEL • UN SEUL BLOC</small> <span class="badge" id="stat">VEILLE</span></header>
+<div class="wrap">
+<div class="grid2"><div><video id="v" autoplay muted playsinline></video><small>APERÇU LIVE — rien n'est envoyé</small></div><div><canvas id="c" width="640" height="360"></canvas><small>VISION IA22 — capture locale / analyse pixels</small></div></div>
+<div class="row"><select id="src"><option value="camera">📷 Caméra</option><option value="screen">🖥️ Écran (partage)</option></select><select id="q"><option value="720">720p</option><option value="1080">1080p</option><option value="480">480p</option></select></div>
+<div class="row"><button class="go" onclick="start()">▶ LANCER</button><button class="stop" onclick="stopRec()">⏹ STOP</button><button class="snap" onclick="photo()">📸 PHOTO</button><button class="dl" onclick="dl()">⬇ TÉLÉCHARGER</button></div>
+<div class="row"><label style="flex:1"><input type="checkbox" id="mic" checked> 🎙 Micro</label><label style="flex:1"><input type="checkbox" id="vision" checked> 👁 Vision IA22 (analyse locale)</label></div>
+<pre id="log">IA22 RECORDER prêt.
+1. LANCER → autorise caméra/micro
+2. STOP → génère le fichier en local
+3. TÉLÉCHARGER → sauve .webm sur ton appareil
+Aucun upload. Aucune clé. Aucun cloud.</pre>
+<a id="a" style="display:none"></a></div>
+<script>
+let stream=null,rec=null,chunks=[],lastBlob=null,visionTimer=null;
+const $=id=>document.getElementById(id);
+function log(t){$('log').textContent+= '\n['+new Date().toLocaleTimeString()+'] '+t; $('log').scrollTop=99999;}
+function vision(){ if(!$('vision').checked) return; const v=$('v'),c=$('c'),x=c.getContext('2d'); if(!v.videoWidth) return; x.drawImage(v,0,0,c.width,c.height); try{ const d=x.getImageData(0,0,32,18).data; let r=0,g=0,b=0; for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];} const n=d.length/4; log('VISION pixels 32x18 | R:'+Math.round(r/n)+' G:'+Math.round(g/n)+' B:'+Math.round(b/n)+' | luminosité:'+Math.round((r+g+b)/3/n)); }catch(e){} }
+async function start(){ try{ const q=$('q').value; const h=q==1080?1080:q==720?720:480; let vs={width:{ideal:1280},height:{ideal:h},facingMode:'environment'}; if($('src').value=='screen'){ stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:$('mic').checked}); } else { stream=await navigator.mediaDevices.getUserMedia({video:vs,audio:$('mic').checked}); } $('v').srcObject=stream; $('stat').textContent='● ENREGISTREMENT'; chunks=[]; const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'; rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000}); rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}; rec.onstop=()=>{ lastBlob=new Blob(chunks,{type:mime}); log('STOP OK | taille: '+(lastBlob.size/1024/1024).toFixed(2)+' Mo | chunks: '+chunks.length); $('stat').textContent='PRÊT À TÉLÉCHARGER'; }; rec.start(1000); visionTimer=setInterval(vision,3000); log('LANCER OK | source:'+$('src').value+' | qualité:'+q+'p | micro:'+$('mic').checked); }catch(e){ log('ERREUR: '+e.message); alert(e.message);} }
+function stopRec(){ if(rec&&rec.state!='inactive')rec.stop(); clearInterval(visionTimer); if(stream)stream.getTracks().forEach(t=>t.stop()); $('stat').textContent='STOP'; log('Arrêt manuel — 0 AUTO'); }
+function photo(){ const v=$('v'),c=$('c'),x=c.getContext('2d'); x.drawImage(v,0,0,c.width,c.height); const a=$('a'); a.href=c.toDataURL('image/png'); a.download='IA22-VISION-'+Date.now()+'.png'; a.click(); log('PHOTO sauvée PNG 640x360'); }
+function dl(){ if(!lastBlob){alert('Fais STOP d’abord, sahbi.');return;} const a=$('a'); a.href=URL.createObjectURL(lastBlob); a.download='IA22-RECORDER-'+Date.now()+'.webm'; a.click(); log('TÉLÉCHARGEMENT .webm lancé — local only'); }
+</script></body></html>

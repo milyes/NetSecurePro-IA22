@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>IA22.LOGIC.VISION – Caméra Intelligente</title>
+<style>
+:root { --bg: #050810; --card: #0a1428; --accent: #00f0ff; --text: #e0f8ff; --muted: #7dd3fc; --border: #1e3a5f; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Segoe UI", system-ui, sans-serif; background: radial-gradient(circle at 50% 20%, #0a1428 0%, #050810 100%); color: var(--text); padding: 2rem 1rem; }
+.container { max-width: 1000px; margin: 0 auto; }
+header { text-align: center; margin-bottom: 2rem; }
+h1 { font-size: 2.2rem; color: var(--accent); }
+.badge { display: inline-block; background: rgba(0,240,255,0.1); border: 1px solid var(--accent); color: var(--accent); padding: 0.4rem 1rem; border-radius: 20px; font-size: 0.8rem; font-weight: 700; margin-top: 0.8rem; }
+.card { background: linear-gradient(145deg, var(--card), #081220); border: 1px solid var(--border); border-radius: 18px; padding: 2rem; margin-bottom: 1.5rem; box-shadow: 0 0 60px rgba(0, 240, 255, 0.08); }
+.video-wrap{position:relative;display:grid;place-items:center;border-radius:10px;overflow:hidden;background:#000;margin-top:1rem}
+video{width:100%;height:auto;transform:scaleX(-1)} 
+canvas{position:absolute;left:0;top:0;pointer-events:none;transform:scaleX(-1)}
+.btn { display: inline-block; background: var(--accent); color: #050810; padding: 0.9rem 2rem; border-radius: 10px; font-weight: 800; border:0; cursor:pointer; margin: 0.5rem; }
+.btn:disabled{opacity:0.5;cursor:not-allowed}
+.cert { font-family: monospace; font-size: 0.7rem; background: #000; padding: 1rem; border-radius: 8px; border: 1px dashed var(--border); color: #00ff88; word-break: break-all; }
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+.status{color:var(--muted);font-size:0.9rem}
+footer { text-align: center; margin-top: 2rem; font-size: 0.8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>IA22.LOGIC.VISION</h1>
+<div>Caméra intelligente simulée par IA</div>
+<div class="badge">⚡ 10 ANS D'AVANCE • 100% LOCAL • ZERO-TRUST</div>
+</header>
+
+<div class="card">
+<h2>🚀 Démo Caméractive Live</h2>
+<div class="controls">
+<button id="startBtn" class="btn">DÉMARRER CAMÉRA</button>
+<button id="stopBtn" class="btn" disabled>ARRÊTER</button>
+<span class="status" id="modelStatus">Modèle: chargement...</span>
+</div>
+<div class="video-wrap" id="videoContainer" style="height:480px">
+<video id="video" autoplay muted playsinline></video>
+<canvas id="overlay"></canvas>
+</div>
+<div class="status" style="text-align:center;margin-top:8px">
+<span id="detCount">Détections: 0</span> | <span id="fps">FPS: -</span>
+</div>
+</div>
+
+<div class="card">
+<h2>📜 ATTESTATION V-IA22</h2>
+<div class="cert">
+CLÉ: OMNIA-V5-SEAL-2025-11-03T22:15:00Z<br>
+SHA-256: 550a4484c141f189e8c8290a2f55daf5f63ca418fbeb706c4b44b251f8ba24ed<br>
+AUTEUR: Dr. Zoubirou Mohammed Ilyes | ORCID: 0009-0007-7571-3178
+</div>
+</div>
+
+<footer>NetSecurePro IA • https://milyes.github.io/NetSecurePro-IA22/</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.13.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2/dist/coco-ssd.min.js"></script>
+<script>
+const video = document.getElementById('video'); const canvas = document.getElementById('overlay'); const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('startBtn'); const stopBtn = document.getElementById('stopBtn');
+const modelStatus = document.getElementById('modelStatus'); const detCount = document.getElementById('detCount'); const fpsEl = document.getElementById('fps');
+let model = null; let stream = null; let running = false; let lastTime = performance.now();
+
+(async ()=> { model = await cocoSsd.load(); modelStatus.innerHTML = 'Modèle: <strong>chargé</strong>'; })();
+
+async function startCamera() {
+  stream = await navigator.mediaDevices.getUserMedia({video: {width:960, height:720}});
+  video.srcObject = stream; await video.play();
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  document.getElementById('videoContainer').style.height = video.videoHeight+'px';
+}
+function stopCamera() { stream.getTracks().forEach(t => t.stop()); stream=null; }
+
+async function detectLoop(){
+  if(!running) return;
+  const predictions = await model.detect(video);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  predictions.forEach(pred => {
+    const [x,y,w,h] = pred.bbox;
+    ctx.strokeStyle = '#00f0ff'; ctx.lineWidth=2;
+    ctx.strokeRect(x,y,w,h);
+    ctx.fillStyle='#00f0ff'; ctx.fillRect(x,y-20,ctx.measureText(pred.class).width+10,20);
+    ctx.fillStyle='#000'; ctx.font='14px Arial'; ctx.fillText(`${pred.class} ${(pred.score*100).toFixed(0)}%`,x+4,y-5);
+  });
+  detCount.textContent = 'Détections: ' + predictions.length;
+  const fps = 1000/(performance.now()-lastTime); lastTime=performance.now(); fpsEl.textContent='FPS: '+fps.toFixed(1);
+  requestAnimationFrame(detectLoop);
+}
+
+startBtn.onclick = async ()=>{ await startCamera(); running=true; startBtn.disabled=true; stopBtn.disabled=false; detectLoop(); }
+stopBtn.onclick = ()=>{ running=false; stopCamera(); startBtn.disabled=false; stopBtn.disabled=true; ctx.clearRect(0,0,canvas.width,canvas.height); }
+</script>
+</body>
+</html>
